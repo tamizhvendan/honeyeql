@@ -1,3 +1,5 @@
+* 2.0.8 - 2026-11-30
+  - Fix SQL generation for attribute-path projections inside nested one-to-one, one-to-many, and many-to-many relationship queries.
 * 2.0.7 - 2026-10-17
   - Normalize JDBC-native `TIMESTAMPTZ` mutation results to `OffsetDateTime` and improve mutation coercion error diagnostics.
 * 2.0.6 - 2026-10-17

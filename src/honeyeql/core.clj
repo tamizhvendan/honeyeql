@@ -277,7 +277,10 @@
                                                 (keyword (:self alias))]]
                                       :where  (one-to-*-join-predicate heql-meta-data join-attr-md alias)
                                       :select (db/select-clause db-adapter heql-meta-data children)}
-        hsql                         (apply-params db-adapter hsql eql-node)]
+        hsql                         (apply-attribute-path-joins 
+                                      db-adapter
+                                      (apply-params db-adapter hsql eql-node)
+                                      children)]
     (db/resolve-one-to-one-relationship db-adapter heql-meta-data hsql eql-node)))
 
 (defmethod ^{:private true} dsl/eql->hsql :one-to-many-join [db-adapter heql-meta-data eql-node]
@@ -290,7 +293,10 @@
                                                 (keyword (:self alias))]]
                                       :where  (one-to-*-join-predicate heql-meta-data join-attr-md alias)
                                       :select (db/select-clause db-adapter heql-meta-data children)}
-        hsql                         (apply-params db-adapter hsql eql-node)]
+        hsql                         (apply-attribute-path-joins
+                                      db-adapter
+                                      (apply-params db-adapter hsql eql-node)
+                                      children)]
     (db/resolve-one-to-many-relationship db-adapter heql-meta-data hsql eql-node)))
 
 (defmethod ^{:private true} dsl/eql->hsql :many-to-many-join [db-adapter heql-meta-data eql-node]
@@ -308,7 +314,10 @@
                                                 (keyword assoc-table-alias)]]
                                       :where  (many-to-many-join-predicate heql-meta-data join-attr-md alias assoc-table-alias)
                                       :select (db/select-clause db-adapter heql-meta-data children)}
-        hsql                         (apply-params db-adapter hsql eql-node)]
+        hsql                         (apply-attribute-path-joins
+                                      db-adapter
+                                      (apply-params db-adapter hsql eql-node)
+                                      children)]
     (db/resolve-many-to-many-relationship db-adapter heql-meta-data hsql eql-node)))
 
 (defn- json-key-fn [attribute-return-as aggregate-attr-convention key]

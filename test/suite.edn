@@ -471,7 +471,20 @@
                             :eql {:query-single [{[:actor/actor-id 1]
                                                   [[[:cast :actor/actor-id :text] :as :actor/id-as-string]]}]
                                   :ignore   #{"MySQL"}
-                                  :expected #:actor{:id-as-string "1"}}}]}
+                                  :expected #:actor{:id-as-string "1"}}}
+
+                           {:name "attribute path inside one-to-one relationship"
+                            :eql
+                            {:query-single
+                             [{[:address/address-id 1]
+                               [{:address/city
+                                 [:city/city
+                                  [[:city/country :country/country]
+                                   :as :city/country-name]]}]}]
+                             :expected
+                             #:address{:city
+                                       #:city{:city "Lethbridge"
+                                              :country-name "Canada"}}}}]}
 
  :honeyeql {:ds-opts      [{:adapter           "postgresql"
                             :database-name     "honeyeql"
