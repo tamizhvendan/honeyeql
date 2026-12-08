@@ -50,6 +50,7 @@
                                                        (second (first key))
                                                        (first key))
     (and (= :prop type) (dsl/attribute-path-expression? key)) (first key)
+    (and (= :join type) (dsl/attribute-path-expression? key)) (ffirst key)
     (and (= :join type) dispatch-key) key))
 
 (defn- composite-ref-keys? [{:attr.column.ref/keys [left right]}]
@@ -267,20 +268,36 @@
         hsql                     (apply-params db-adapter hsql eql-node)]
     (resolve-child-selections db-adapter heql-meta-data hsql children)))
 
-(defmethod ^{:private true} dsl/eql->hsql :one-to-one-join [db-adapter heql-meta-data eql-node]
-  (let [{:keys [key children alias]} eql-node
-        key                          (if (dsl/alias-expression? key)
-                                       (first key)
-                                       key)
-        join-attr-md                 (heql-md/attr-meta-data heql-meta-data key)
-        hsql                         {:from   [[(heql-md/ref-entity-relation-ident heql-meta-data key)
-                                                (keyword (:self alias))]]
-                                      :where  (one-to-*-join-predicate heql-meta-data join-attr-md alias)
-                                      :select (db/select-clause db-adapter heql-meta-data children)}
-        hsql                         (apply-attribute-path-joins 
-                                      db-adapter
-                                      (apply-params db-adapter hsql eql-node)
-                                      children)]
+(defn- one-to-one-path-hsql
+  [heql-meta-data path {:keys [parent self]}]
+  (loop [hsql {:from []}
+         parent-alias parent
+         [attr-ident & remaining-path] path]
+    (let [self-alias (if (seq remaining-path) (gensym) self)
+          attr-md (heql-md/attr-meta-data heql-meta-data attr-ident)
+          table [(heql-md/ref-entity-relation-ident heql-meta-data attr-ident)
+                 (keyword self-alias)]
+          predicate (one-to-*-join-predicate
+                     heql-meta-data attr-md
+                     {:parent parent-alias :self self-alias})
+          hsql (-> hsql
+                   (update :from conj table)
+                   (hsql-helpers/where predicate))]
+      (if (seq remaining-path)
+        (recur hsql self-alias remaining-path)
+        hsql))))
+
+(defmethod ^{:private true} dsl/eql->hsql :one-to-one-join
+  [db-adapter heql-meta-data eql-node]
+  (let [{:keys [key children alias relationship-path]} eql-node
+        key (if (dsl/alias-expression? key) (first key) key)
+        path (or relationship-path [key])
+        hsql (assoc (one-to-one-path-hsql heql-meta-data path alias)
+                    :select (db/select-clause db-adapter heql-meta-data children))
+        hsql (apply-attribute-path-joins
+              db-adapter
+              (apply-params db-adapter hsql eql-node)
+              children)]
     (db/resolve-one-to-one-relationship db-adapter heql-meta-data hsql eql-node)))
 
 (defmethod ^{:private true} dsl/eql->hsql :one-to-many-join [db-adapter heql-meta-data eql-node]
@@ -498,6 +515,31 @@
           eql-nodes))
       eql-nodes)))
 
+(defn- enrich-relationship-path [db-adapter path]
+  (let [heql-meta-data (:heql-meta-data db-adapter)
+        attrs-md (mapv #(heql-md/attr-meta-data heql-meta-data %) path)]
+    (doseq [attr-md attrs-md]
+      (when-not (and (= :attr.type/ref (:attr/type attr-md))
+                     (= :attr.ref.cardinality/one (:attr.ref/cardinality attr-md)))
+        (throw
+         (ex-info
+          (str "Relationship path can only traverse to-one relationships: " (:attr/ident attr-md))
+          {:relationship-path path
+           :attribute (:attr/ident attr-md)}))))
+
+    (doseq [[left right] (partition 2 1 attrs-md)]
+      (when-not (= (:attr.ref/type left) (:attr.entity/ident right))
+        (throw
+         (ex-info
+          (str "Invalid relationship path at " (:attr/ident right))
+          {:relationship-path path
+           :attribute (:attr/ident right)
+           :expected-entity (:attr.ref/type left)
+           :actual-entity (:attr.entity/ident right)}))))
+
+    {:attr-ident (last path)
+     :relationship-path path}))
+
 (defn-
   enrich-eql-node
   "Adds ident & alias to the eql node and also resolve wild-card-select props"
@@ -514,12 +556,16 @@
        :root (update (assoc eql-node :attr-ident attr-ident) :children
                      (fn [eql-nodes]
                        (vec (map #(enrich-eql-node db-adapter %) eql-nodes))))
-       :join (let [self-alias (gensym)]
-               (update (assoc eql-node
-                              :alias {:self   self-alias
-                                      :parent parent-alias}
-                              :attr-ident attr-ident)
-                       :children
+       :join (let [self-alias (gensym)
+                   eql-node (assoc eql-node
+                                   :alias {:self self-alias
+                                           :parent parent-alias}
+                                   :attr-ident attr-ident)
+                   eql-node (if (dsl/attribute-path-expression? (:key eql-node))
+                              (merge eql-node
+                                     (enrich-relationship-path db-adapter (first (:key eql-node))))
+                              eql-node)]
+               (update eql-node :children
                        (partial resolve-wid-card-attributes db-adapter self-alias)))
        :prop (if (dsl/attribute-path-expression? (:key eql-node))
                (merge eql-node

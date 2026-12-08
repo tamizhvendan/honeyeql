@@ -1,3 +1,5 @@
+* 2.0.11 - 2026-12-08
+  - Added support for projecting related entities through aliased multi-hop one-to-one relationship paths.
 * 2.0.10 - 2026-12-08
   - Added support for multi-hop relationship existence filters using `:exists` with a vector of relationship attributes.
   - Preserve backward compatibility with single relationship existence filters.

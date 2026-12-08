@@ -223,6 +223,34 @@ relationships. For example, the following is not valid because `:country/cities`
  :country/city]
 ```
 
+#### Relationship Path Expressions
+
+Similar to attribute path expressions, HoneyEQL supports projecting a related entity through multiple one-to-one relationships using the alias syntax.
+
+```clojure
+(heql/query-single
+ db-adapter
+ {[:customer/customer-id 318]
+  [:customer/first-name
+   {[[:customer/address :address/city :city/country]
+     :as
+     :customer/country]
+    [:country/country]}]})
+```
+
+returns
+
+```clojure
+#:customer{:first-name "BRIAN"
+           :country #:country{:country "Poland"}}
+```
+
+Unlike an attribute path expression that projects a scalar attribute, a relationship path expression projects an entity with the selected attributes. Intermediate entities in the path are not included in the result.
+
+Every attribute in a relationship path must be a relationship attribute with cardinality one. Relationship path expressions cannot navigate through one-to-many or many-to-many relationships.
+
+The existing alias syntax for individual relationship attributes continues to be supported.
+
 
 ### HoneyEQL Override
 
