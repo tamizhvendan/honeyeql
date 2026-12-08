@@ -150,25 +150,27 @@
       [op hsql-col (coerce-value db-adapter eql-node col v1) (coerce-value db-adapter eql-node col v2)]
       [op hsql-col (coerce-value db-adapter eql-node col v1)])))
 
-(defn- hsql-join-predicate [db-adapter eql-node join-attr-md self-alias]
-  (let [heql-meta-data      (:heql-meta-data db-adapter)
-        ref-type            (:attr.column.ref/type join-attr-md)
-        alias               {:self   self-alias
-                             :parent (get-in eql-node [:alias :self])}
-        from-relation-ident (heql-md/entity-relation-ident heql-meta-data (:attr.column.ref/right join-attr-md))
-        from-clause         [from-relation-ident (keyword self-alias)]]
+(defn- hsql-join-predicate
+  [heql-meta-data join-attr-md {:keys [self] :as alias}]
+  (let [ref-type (:attr.column.ref/type join-attr-md)
+        from-clause [(heql-md/ref-entity-relation-ident
+                      heql-meta-data (:attr/ident join-attr-md))
+                     (keyword self)]]
     (case ref-type
-      :attr.column.ref.type/one-to-one [[from-clause]
-                                        (one-to-*-join-predicate heql-meta-data join-attr-md alias)]
-      :attr.column.ref.type/one-to-many [[from-clause]
-                                         (one-to-*-join-predicate heql-meta-data join-attr-md alias)]
-      :attr.column.ref.type/many-to-many (let [assoc-table-alias       (str (gensym))
-                                               assoc-table-from-clause [(->> (:attr.column.ref.associative/ident join-attr-md)
-                                                                             (heql-md/entity-meta-data heql-meta-data)
-                                                                             :entity.relation/ident)
-                                                                        (keyword assoc-table-alias)]]
-                                           [[from-clause assoc-table-from-clause]
-                                            (many-to-many-join-predicate heql-meta-data join-attr-md alias assoc-table-alias)]))))
+      (:attr.column.ref.type/one-to-one
+       :attr.column.ref.type/one-to-many)
+      [[from-clause]
+       (one-to-*-join-predicate heql-meta-data join-attr-md alias)]
+
+      :attr.column.ref.type/many-to-many
+      (let [assoc-table-alias (str (gensym))
+            assoc-table-from-clause
+            [(->> (:attr.column.ref.associative/ident join-attr-md)
+                  (heql-md/entity-meta-data heql-meta-data)
+                  :entity.relation/ident)
+             (keyword assoc-table-alias)]]
+        [[from-clause assoc-table-from-clause]
+         (many-to-many-join-predicate heql-meta-data join-attr-md alias assoc-table-alias)]))))
 
 (defn- nested-entity-attr-predicate [db-adapter eql-node clause hsql join-attr-md attr-ident]
   (let [[op _ v1 v2] clause
@@ -191,7 +193,8 @@
          self-alias (str (gensym))
          self-eql-node {:alias {:self self-alias}}
          join-attr-md (heql-md/attr-meta-data heql-meta-data join-attr-ident)
-         [from join-pred] (hsql-join-predicate db-adapter eql-node join-attr-md self-alias)
+         [from join-pred] (hsql-join-predicate heql-meta-data join-attr-md {:parent (get-in eql-node [:alias :self])
+                                                                            :self self-alias})
          hsql {:select [1] :from from :where join-pred}
 
          hsql
@@ -268,74 +271,55 @@
         hsql                     (apply-params db-adapter hsql eql-node)]
     (resolve-child-selections db-adapter heql-meta-data hsql children)))
 
-(defn- one-to-one-path-hsql
+(defn- relationship-path-hsql
   [heql-meta-data path {:keys [parent self]}]
   (loop [hsql {:from []}
          parent-alias parent
          [attr-ident & remaining-path] path]
     (let [self-alias (if (seq remaining-path) (gensym) self)
           attr-md (heql-md/attr-meta-data heql-meta-data attr-ident)
-          table [(heql-md/ref-entity-relation-ident heql-meta-data attr-ident)
-                 (keyword self-alias)]
-          predicate (one-to-*-join-predicate
-                     heql-meta-data attr-md
-                     {:parent parent-alias :self self-alias})
+          [from predicate]
+          (hsql-join-predicate heql-meta-data attr-md
+                               {:parent parent-alias :self self-alias})
           hsql (-> hsql
-                   (update :from conj table)
+                   (update :from into from)
                    (hsql-helpers/where predicate))]
       (if (seq remaining-path)
         (recur hsql self-alias remaining-path)
         hsql))))
 
-(defmethod ^{:private true} dsl/eql->hsql :one-to-one-join
+(defn- relationship-join-hsql
   [db-adapter heql-meta-data eql-node]
   (let [{:keys [key children alias relationship-path]} eql-node
         key (if (dsl/alias-expression? key) (first key) key)
         path (or relationship-path [key])
-        hsql (assoc (one-to-one-path-hsql heql-meta-data path alias)
-                    :select (db/select-clause db-adapter heql-meta-data children))
-        hsql (apply-attribute-path-joins
-              db-adapter
-              (apply-params db-adapter hsql eql-node)
-              children)]
-    (db/resolve-one-to-one-relationship db-adapter heql-meta-data hsql eql-node)))
+        hsql (assoc (relationship-path-hsql heql-meta-data path alias)
+                    :select (db/select-clause db-adapter heql-meta-data children))]
+    (apply-attribute-path-joins
+     db-adapter
+     (apply-params db-adapter hsql eql-node)
+     children)))
 
-(defmethod ^{:private true} dsl/eql->hsql :one-to-many-join [db-adapter heql-meta-data eql-node]
-  (let [{:keys [key children alias]} eql-node
-        key                          (if (dsl/alias-expression? key)
-                                       (first key)
-                                       key)
-        join-attr-md                 (heql-md/attr-meta-data heql-meta-data key)
-        hsql                         {:from   [[(heql-md/ref-entity-relation-ident heql-meta-data key)
-                                                (keyword (:self alias))]]
-                                      :where  (one-to-*-join-predicate heql-meta-data join-attr-md alias)
-                                      :select (db/select-clause db-adapter heql-meta-data children)}
-        hsql                         (apply-attribute-path-joins
-                                      db-adapter
-                                      (apply-params db-adapter hsql eql-node)
-                                      children)]
-    (db/resolve-one-to-many-relationship db-adapter heql-meta-data hsql eql-node)))
+(defmethod ^{:private true} dsl/eql->hsql :one-to-one-join
+  [db-adapter heql-meta-data eql-node]
+  (db/resolve-one-to-one-relationship
+   db-adapter heql-meta-data
+   (relationship-join-hsql db-adapter heql-meta-data eql-node)
+   eql-node))
 
-(defmethod ^{:private true} dsl/eql->hsql :many-to-many-join [db-adapter heql-meta-data eql-node]
-  (let [{:keys [key children alias]} eql-node
-        key                          (if (dsl/alias-expression? key)
-                                       (first key)
-                                       key)
-        join-attr-md                 (heql-md/attr-meta-data heql-meta-data key)
-        assoc-table-alias            (gensym)
-        hsql                         {:from   [[(heql-md/ref-entity-relation-ident heql-meta-data key)
-                                                (keyword (:self alias))]
-                                               [(->> (:attr.column.ref.associative/ident join-attr-md)
-                                                     (heql-md/entity-meta-data heql-meta-data)
-                                                     :entity.relation/ident)
-                                                (keyword assoc-table-alias)]]
-                                      :where  (many-to-many-join-predicate heql-meta-data join-attr-md alias assoc-table-alias)
-                                      :select (db/select-clause db-adapter heql-meta-data children)}
-        hsql                         (apply-attribute-path-joins
-                                      db-adapter
-                                      (apply-params db-adapter hsql eql-node)
-                                      children)]
-    (db/resolve-many-to-many-relationship db-adapter heql-meta-data hsql eql-node)))
+(defmethod ^{:private true} dsl/eql->hsql :one-to-many-join
+  [db-adapter heql-meta-data eql-node]
+  (db/resolve-one-to-many-relationship
+   db-adapter heql-meta-data
+   (relationship-join-hsql db-adapter heql-meta-data eql-node)
+   eql-node))
+
+(defmethod ^{:private true} dsl/eql->hsql :many-to-many-join
+  [db-adapter heql-meta-data eql-node]
+  (db/resolve-many-to-many-relationship
+   db-adapter heql-meta-data
+   (relationship-join-hsql db-adapter heql-meta-data eql-node)
+   eql-node))
 
 (defn- json-key-fn [attribute-return-as aggregate-attr-convention key]
   (let [default-key (keyword key)]
@@ -348,8 +332,6 @@
           default-key)
         default-key)
       [default-key (dsl/column-alias attribute-return-as default-key)])))
-
-
 
 (defn- json-value-fn [db-adapter attribute-return-as result-attr->coerce-as-attr-ident json-key json-value]
   (let [return-attr-ident (if (= :naming-convention/qualified-kebab-case attribute-return-as)
@@ -519,11 +501,18 @@
   (let [heql-meta-data (:heql-meta-data db-adapter)
         attrs-md (mapv #(heql-md/attr-meta-data heql-meta-data %) path)]
     (doseq [attr-md attrs-md]
-      (when-not (and (= :attr.type/ref (:attr/type attr-md))
-                     (= :attr.ref.cardinality/one (:attr.ref/cardinality attr-md)))
+      (when-not (= :attr.type/ref (:attr/type attr-md))
         (throw
          (ex-info
-          (str "Relationship path can only traverse to-one relationships: " (:attr/ident attr-md))
+          (str "Relationship path must contain only relationships: " (:attr/ident attr-md))
+          {:relationship-path path
+           :attribute (:attr/ident attr-md)}))))
+
+    (doseq [attr-md (butlast attrs-md)]
+      (when-not (= :attr.ref.cardinality/one (:attr.ref/cardinality attr-md))
+        (throw
+         (ex-info
+          (str "Intermediate relationship must have cardinality one: " (:attr/ident attr-md))
           {:relationship-path path
            :attribute (:attr/ident attr-md)}))))
 

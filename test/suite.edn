@@ -495,7 +495,28 @@
                              :expected
                              #:address{:city
                                        #:city{:city "Lethbridge"
-                                              :country-name "Canada"}}}}]}
+                                              :country-name "Canada"}}}}
+                           {:name "query multi-hop one-to-many relationship alias"
+                            :eql  {:query-single
+                                   [{[:city/city-id 59]
+                                     [:city/city
+                                      {[[:city/country
+                                         :country/cities] :as :city/related-cities]
+                                       [:city/city]}]}]
+                                   :expected
+                                   #:city{:city "Batna"
+                                          :related-cities [#:city{:city "Batna"}
+                                                           #:city{:city "Bchar"}
+                                                           #:city{:city "Skikda"}]}}}
+                           {:name "query multi-hop many-to-many relationship alias"
+                            :eql  {:query-single
+                                   [{[:film-actor/actor-id 1 :film-actor/film-id 1]
+                                     [{([[:film-actor/actor
+                                          :actor/films] :as :film-actor/films]
+                                        {:where [:= :film/film-id 1]})
+                                       [:film/film-id]}]}]
+                                   :expected
+                                   #:film-actor{:films [#:film{:film-id 1}]}}}]}
 
  :honeyeql {:ds-opts      [{:adapter           "postgresql"
                             :database-name     "honeyeql"

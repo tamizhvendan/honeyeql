@@ -247,7 +247,7 @@ returns
 
 Unlike an attribute path expression that projects a scalar attribute, a relationship path expression projects an entity with the selected attributes. Intermediate entities in the path are not included in the result.
 
-Every attribute in a relationship path must be a relationship attribute with cardinality one. Relationship path expressions cannot navigate through one-to-many or many-to-many relationships.
+Every intermediate relationship in a relationship path must have cardinality one. The terminal relationship can be a one-to-one, one-to-many, or many-to-many relationship. The cardinality of the terminal relationship determines whether the projected result is a map or a vector of maps.
 
 The existing alias syntax for individual relationship attributes continues to be supported.
 

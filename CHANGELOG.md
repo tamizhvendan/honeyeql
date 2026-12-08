@@ -1,3 +1,8 @@
+* 2.0.12 - 2026-12-08
+  - Extended aliased relationship path projections to support one-to-many and many-to-many terminal relationships.
+  - Determine the projected result's cardinality from the terminal relationship.
+  - Fix regression in existing relationship path projections introduced in 2.0.11.
+  - Consolidate SQL generation across all relationship types by reusing the relationship traversal and join predicate machinery.
 * 2.0.11 - 2026-12-08
   - Added support for projecting related entities through aliased multi-hop one-to-one relationship paths.
 * 2.0.10 - 2026-12-08
