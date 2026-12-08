@@ -1,3 +1,6 @@
+* 2.0.10 - 2026-12-08
+  - Added support for multi-hop relationship existence filters using `:exists` with a vector of relationship attributes.
+  - Preserve backward compatibility with single relationship existence filters.
 * 2.0.8 - 2026-11-30
   - Fix SQL generation for attribute-path projections inside nested one-to-one, one-to-many, and many-to-many relationship queries.
 * 2.0.7 - 2026-10-17

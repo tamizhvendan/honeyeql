@@ -182,7 +182,7 @@
 (defn- nested-entity-predicate
   ([db-adapter eql-node clause]
    (let [[op col] clause
-         path (if (= :exists op) [col] col)]
+         path (if (and (= :exists op) (keyword? col)) [col] col)]
      (nested-entity-predicate db-adapter eql-node clause path)))
 
   ([db-adapter eql-node clause [join-attr-ident & remaining-path]]
@@ -195,7 +195,7 @@
 
          hsql
          (if-let [attr-ident (first remaining-path)]
-           (if (next remaining-path)
+           (if (or (= :exists (first clause)) (next remaining-path))
              (hsql-helpers/where
               hsql
               (nested-entity-predicate db-adapter self-eql-node clause remaining-path))

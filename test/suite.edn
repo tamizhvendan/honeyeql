@@ -511,7 +511,7 @@
                                                                                                    {:employee/employee-reports-to [:employee/first-name]}]}]}]
                                  :expected     #:employee{:first-name          "Robert"
                                                           :employee-reports-to #:employee{:first-name          "Michael"
-                                                                                          :employee-reports-to #:employee{:first-name "Andrew"}}}}}
+                                                                                          :employee-reports-to #:employee{:first-name "Andrew"}}}}} 
                          {:name "uuid scalar type"
                           :eql  {:query-single [{[:customer/id "847f09a7-39d1-4021-b43d-18ceb7ada8f6"] [:customer/first-name :customer/id]}]
                                  :ignore       #{"MySQL"}
@@ -623,6 +623,16 @@
                                                                                              :author/last-name]}]
                                  :expected (#:author{:first-name "Prakash"
                                                      :last-name  "Rao"})}}
+                         {:name "filter by multi-hop relationship existence"
+                          :eql  {:query [{([] {:where [:exists [:employee/employee-reports-to
+                                                                :employee/employee-reports-to]]
+                                               :order-by [[:employee/id :asc]]})
+                                          [:employee/id]}]
+                                 :expected (#:employee{:id 3}
+                                            #:employee{:id 4}
+                                            #:employee{:id 5}
+                                            #:employee{:id 7}
+                                            #:employee{:id 8})}}
                          {:name "using * to select all attributes"
                           :eql  {:query    [{([]) [:author/*
                                                    {:author/courses [:course/*]}]}]

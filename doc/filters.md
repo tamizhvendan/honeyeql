@@ -352,6 +352,30 @@ The reverse is also possible by using it in conjunction with `:not`. i.e filteri
  [:author/first-name :author/last-name]}]
 ```
 
+### Filter Based On Multi-Hop Relationship Existence
+
+The `:exists` predicate also accepts a vector of relationship attributes representing a relationship path. It evaluates to true if at least one complete path exists from the queried entity to the entity at the end of the path.
+
+For example, to filter employees whose manager also reports to another employee:
+
+```clojure
+; :eql.mode/lenient syntax
+{[[] {:where [:exists [:employee/employee-reports-to
+                       :employee/employee-reports-to]]}]
+ [:employee/first-name :employee/last-name]}
+
+; :eql.mode/strict syntax
+[{([] {:where [:exists [:employee/employee-reports-to
+                        :employee/employee-reports-to]]})
+  [:employee/first-name :employee/last-name]}]
+```
+
+Unlike comparison predicates that traverse relationship paths, every attribute in an `:exists` path must be a relationship attribute.
+
+Multi-hop relationship existence predicates can also be used in conjunction with `:not`, `:and`, and `:or`.
+
+The existing single relationship attribute syntax continues to be supported. A vector containing a single relationship attribute is equivalent to specifying the relationship attribute directly.
+
 ## Filtering Relationships
 
 We can filter the relationships as well!
