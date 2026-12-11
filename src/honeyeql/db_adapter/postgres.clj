@@ -17,13 +17,19 @@
                           (hsql/sql-kw value))))
 
 (defn- format-left-join-lateral [_ args]
-  [(string/join
-    " "
-    (map (fn [[join-group alias]]
-           (format "LEFT JOIN LATERAL (%s) AS \"%s\" ON TRUE"
-                   (first (hsql/format join-group {:quoted true}))
-                   (name alias)))
-         args))])
+  (let [formatted-joins
+        (mapv
+         (fn [[join-group alias]]
+           (let [[sql & params] (hsql/format join-group {:quoted true})]
+             (into
+              [(format "LEFT JOIN LATERAL (%s) AS \"%s\" ON TRUE"
+                       sql
+                       (name alias))]
+              params)))
+         args)]
+    (into
+     [(string/join " " (map first formatted-joins))]
+     (mapcat rest formatted-joins))))
 
 (hsql/register-clause! :honeyeql.pg/left-join-lateral
                        format-left-join-lateral

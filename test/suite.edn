@@ -49,6 +49,20 @@
                                    :expected     #:city{:city    "Batna"
                                                         :country #:country{:country "Algeria"
                                                                            :cities  [#:city{:city "Batna"} #:city{:city "Bchar"} #:city{:city "Skikda"}]}}}}
+                           {:name "query parameterized one-to-many inside one-to-one"
+                            :eql  {:query-single
+                                   [{[:city/city-id 59]
+                                     [:city/city
+                                      {:city/country
+                                       [:country/country
+                                        {(:country/cities
+                                          {:where [:<> :city/city "Batna"]
+                                           :order-by [:city/city]
+                                           :limit 1})
+                                         [:city/city]}]}]}]
+                                   :expected
+                                   #:city{:city "Batna"
+                                          :country #:country{:country "Algeria" :cities [#:city{:city "Bchar"}]}}}}
                            {:name "query one-to-one inside one-to-many"
                             :eql  {:query-single [{[:rental/rental-id 291] [{:rental/payments [:payment/payment-id :payment/amount {:payment/customer [:customer/first-name]}]}]}]
                                    :expected     #:rental{:payments [#:payment{:payment-id 15457

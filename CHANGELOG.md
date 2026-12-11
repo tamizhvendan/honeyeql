@@ -1,3 +1,5 @@
+* 2.0.13 - 2026-12-11
+  - Fix SQL parameter loss during PostgreSQL lateral join formatting.
 * 2.0.12 - 2026-12-08
   - Extended aliased relationship path projections to support one-to-many and many-to-many terminal relationships.
   - Determine the projected result's cardinality from the terminal relationship.
